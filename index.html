@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CartStock 98</title>
+<style>
+:root{--desk:#008080;--face:#c0c0c0;--text:#111;--light:#fff;--dark:#808080;--t1:#000080;--t2:#1084d0;--field:#fff;--good:#006400;--bad:#a00000;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--desk:#062f2f;--face:#3b3b3b;--text:#f0f0f0;--light:#6a6a6a;--dark:#111;--field:#1c1c1c;--good:#5fd35f;--bad:#ff7070}}
+:root[data-theme="dark"]{--desk:#062f2f;--face:#3b3b3b;--text:#f0f0f0;--light:#6a6a6a;--dark:#111;--field:#1c1c1c;--good:#5fd35f;--bad:#ff7070}
+html,body{margin:0;background:var(--desk);font:13px Tahoma,Verdana,Arial,sans-serif;color:var(--text)}
+.wrap{max-width:920px;margin:0 auto;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+@media(max-width:720px){.wrap{grid-template-columns:1fr}}
+.win{background:var(--face);border:2px solid;border-color:var(--light) var(--dark) var(--dark) var(--light);box-shadow:1px 1px 0 #000;margin-bottom:10px}
+.tb{background:linear-gradient(90deg,var(--t1),var(--t2));color:#fff;padding:3px 6px;font-weight:bold}
+.bd{padding:8px}
+button{font:inherit;color:var(--text);background:var(--face);border:2px solid;border-color:var(--light) var(--dark) var(--dark) var(--light);padding:4px 8px;cursor:pointer}
+button:active:not(:disabled){border-color:var(--dark) var(--light) var(--light) var(--dark)}
+button:disabled{color:var(--dark);cursor:not-allowed}
+.big{width:100%;padding:10px;font-weight:bold;margin-top:6px}
+.f{background:var(--field);border:2px solid;border-color:var(--dark) var(--light) var(--light) var(--dark);padding:4px 6px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0}
+.stat b{font-size:15px}
+.bar{height:16px}.bar i{display:block;height:100%;width:0;background:var(--t1)}
+.up{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
+.up small{display:block;opacity:.75}
+.stk{border-top:1px solid var(--dark);padding:6px 0}
+.stk .btns{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap}
+.stk button{padding:2px 6px}
+svg{vertical-align:middle}
+#log{min-height:34px}
+#win{display:none;margin-top:6px;font-weight:bold;color:var(--good)}
+.tray{grid-column:1/-1;margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <div class="win"><div class="tb">Store.exe</div><div class="bd">
+      <div class="row stat"><span>Cash</span><b id="cash"></b></div>
+      <div class="row stat"><span>Items in warehouse</span><b id="stock"></b></div>
+      <div class="row stat"><span>Orders waiting (max 30)</span><b id="orders"></b></div>
+      <div class="row stat"><span>Price per item</span><b id="price"></b></div>
+      <button class="big" data-a="ship" id="ship">Pack &amp; Ship 1 order</button>
+      <button class="big" data-a="restock" id="restock">Restock 10 items (-$20)</button>
+    </div></div>
+    <div class="win"><div class="tb">Upgrades.exe</div><div class="bd" id="ups"></div></div>
+  </div>
+  <div>
+    <div class="win"><div class="tb">Market.exe</div><div class="bd">
+      <div class="f" id="port"></div>
+      <div id="stks"></div>
+    </div></div>
+    <div class="win"><div class="tb">Goal.exe</div><div class="bd">
+      <div>Reach <b>$100,000</b> net worth to become the world's #1 online retailer.</div>
+      <div class="f bar" style="margin-top:6px"><i id="prog"></i></div>
+      <div id="win">You did it! You are the #1 online retailer. Keep playing if you like.</div>
+    </div></div>
+    <div class="win"><div class="tb">News.txt</div><div class="bd f" id="log">Welcome. Ship orders, restock, and watch the market.</div></div>
+  </div>
+  <div class="win tray"><div class="bd" style="display:flex;justify-content:space-between"><b>Start</b><span>Net worth: <b id="nw"></b></span></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const S={cash:50,stock:10,orders:0,packers:0,ads:0,pl:0,oAcc:0,pAcc:0,won:false};
+const stocks=[{sym:'CART',p:20,vol:.06,drift:.002},{sym:'PIXL',p:50,vol:.10,drift:0},{sym:'SRVR',p:10,vol:.15,drift:-.001}]
+  .map(s=>({...s,own:0,hist:Array(40).fill(s.p)}));
+const U=[{k:'packers',n:'Hire packer',d:'Ships 1 order per second',b:40,g:1.35},
+         {k:'ads',n:'Run ads',d:'More orders arrive',b:60,g:1.4},
+         {k:'pl',n:'Raise price',d:'+$1 per item',b:80,g:1.6}];
+const cost=u=>Math.ceil(u.b*Math.pow(u.g,S[u.k]));
+const price=()=>5+S.pl;
+const m=n=>'$'+Math.floor(n).toLocaleString();
+const log=t=>{$('log').textContent=t};
+function ship(){if(S.orders>0&&S.stock>0){S.orders--;S.stock--;S.cash+=price();}}
+function worth(){return S.cash+stocks.reduce((a,s)=>a+s.own*s.p,0)}
+$('ups').innerHTML=U.map((u,i)=>`<div class="up"><span><b>${u.n}</b> <span id="lv${i}"></span><small>${u.d}</small></span><button data-a="up" data-i="${i}" id="ub${i}"></button></div>`).join('');
+$('stks').innerHTML=stocks.map((s,i)=>`<div class="stk"><div class="row"><b>${s.sym}</b><span id="sp${i}"></span><span id="sg${i}"></span></div><div id="sh${i}"></div><div class="btns"><button data-a="buy" data-i="${i}" data-n="1">Buy 1</button><button data-a="buy" data-i="${i}" data-n="10">Buy 10</button><button data-a="sell" data-i="${i}" data-n="1">Sell 1</button><button data-a="sell" data-i="${i}" data-n="all">Sell all</button></div></div>`).join('');
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const a=b.dataset.a,i=+b.dataset.i;
+  if(a==='ship')ship();
+  else if(a==='restock'&&S.cash>=20){S.cash-=20;S.stock+=10}
+  else if(a==='up'){const u=U[i],c=cost(u);if(S.cash>=c){S.cash-=c;S[u.k]++}}
+  else if(a==='buy'){const s=stocks[i];const n=Math.min(+b.dataset.n,Math.floor(S.cash/s.p));S.cash-=n*s.p;s.own+=n}
+  else if(a==='sell'){const s=stocks[i];const n=b.dataset.n==='all'?s.own:Math.min(+b.dataset.n,s.own);S.cash+=n*s.p;s.own-=n}
+  render();
+});
+function spark(h){const lo=Math.min(...h),hi=Math.max(...h),r=hi-lo||1;
+  const pts=h.map((v,i)=>`${i*2},${22-((v-lo)/r)*20}`).join(' ');
+  return `<svg width="80" height="24" viewBox="0 0 80 24"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts}"/></svg>`}
+function render(){
+  $('cash').textContent=m(S.cash);$('stock').textContent=S.stock;$('orders').textContent=S.orders;$('price').textContent=m(price());
+  $('ship').disabled=!(S.orders>0&&S.stock>0);$('restock').disabled=S.cash<20;
+  U.forEach((u,i)=>{$('lv'+i).textContent='(Lv '+S[u.k]+')';const c=cost(u);$('ub'+i).textContent='Buy '+m(c);$('ub'+i).disabled=S.cash<c});
+  stocks.forEach((s,i)=>{
+    const prev=s.hist[s.hist.length-2],up=s.p>=prev;
+    $('sp'+i).innerHTML=spark(s.hist);
+    $('sg'+i).innerHTML=`<b style="color:var(${up?'--good':'--bad'})">$${s.p.toFixed(2)} ${up?'&#9650;':'&#9660;'}</b>`;
+    $('sh'+i).textContent='You own '+s.own+' (worth '+m(s.own*s.p)+')';
+  });
+  const w=worth();$('nw').textContent=m(w);$('port').innerHTML='Shares value: <b>'+m(stocks.reduce((a,s)=>a+s.own*s.p,0))+'</b>';
+  $('prog').style.width=Math.min(100,w/1000)+'%';
+  if(w>=100000&&!S.won){S.won=true;$('win').style.display='block'}
+}
+let last=performance.now();
+setInterval(()=>{
+  const now=performance.now(),dt=Math.min(1,(now-last)/1000);last=now;
+  S.oAcc+=(0.6+S.ads*0.5)*dt;while(S.oAcc>=1){S.oAcc--;if(S.orders<30)S.orders++}
+  S.pAcc+=S.packers*dt;while(S.pAcc>=1){S.pAcc--;ship()}
+  render();
+},100);
+setInterval(()=>{
+  stocks.forEach(s=>{
+    s.p=Math.max(1,s.p*(1+s.drift+(Math.random()-.5)*s.vol));
+    if(Math.random()<.03){const up=Math.random()<.5;s.p*=up?1.15:.85;log(s.sym+(up?' jumps on good news!':' drops on bad news.'))}
+    s.hist.push(s.p);s.hist.shift();
+  });
+},1000);
+render();
+</script>
+</body>
+</html>
